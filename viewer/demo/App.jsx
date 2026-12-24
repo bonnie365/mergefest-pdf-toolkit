@@ -113,7 +113,11 @@ export default function App() {
     if (hash === window.location.hash && hash === activeHash.current) return;
     if (hash !== window.location.hash) window.history.pushState({ fromList: true }, "", hash);
     activeHash.current = hash;
-    setOpen({ notice, page, navigation: ++navigation.current });
+    setOpen((previous) =>
+      previous && previous.notice.id === notice.id
+        ? { ...previous, notice, page }
+        : { notice, page, navigation: ++navigation.current },
+    );
   }
 
   function rememberPage(selection, page) {
@@ -124,6 +128,9 @@ export default function App() {
     // Keep the current link shareable without adding a Back entry per page scrolled.
     window.history.replaceState(window.history.state, "", hash);
     activeHash.current = hash;
+    setOpen((previous) =>
+      previous && previous.navigation === selection.navigation ? { ...previous, page } : previous,
+    );
   }
 
   function backToList() {
@@ -412,11 +419,11 @@ export default function App() {
             <div className="demo-viewer">
               {open ? (
                 <PdfViewer
-                  key={open.navigation}
+                  key={open.notice.id}
                   url={open.notice.fileUrl}
                   title={open.notice.title}
                   fileName={open.notice.title}
-                  initialPage={open.page}
+                  page={open.page}
                   onPageChange={(page) => rememberPage(open, page)}
                   fillable={Boolean(open.notice.fillable)}
                 />

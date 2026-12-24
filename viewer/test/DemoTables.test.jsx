@@ -7,7 +7,9 @@ import App from "../demo/App.jsx";
 
 vi.mock("../src/index.js", () => ({
   PdfThumbnail: () => null,
-  PdfViewer: ({ title, initialPage }) => <p>{`${title}, initial page ${initialPage}`}</p>,
+  PdfViewer: ({ title, page, initialPage }) => (
+    <p>{`${title}, initial page ${page ?? initialPage}`}</p>
+  ),
 }));
 
 const exam = { id: 1, title: "Exam schedule", uploadedAt: "2026-12-01", pageCount: 2 };

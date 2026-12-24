@@ -10,14 +10,21 @@ vi.mock("../src/index.js", async (importOriginal) => {
   return {
     ...actual,
     PdfCompare: ({ oldTitle }) => <section aria-label="Comparison">{oldTitle}</section>,
-    PdfViewer: ({ title, initialPage, onPageChange }) => (
-      <section aria-label="Open PDF">
-        <p>{`${title}, initial page ${initialPage}`}</p>
-        <button type="button" onClick={() => onPageChange(2)}>
-          Go to page 2
-        </button>
-      </section>
-    ),
+    PdfViewer: ({ title, page, initialPage, onPageChange }) => {
+      const mounts = React.useRef(0);
+      React.useEffect(() => {
+        mounts.current += 1;
+      }, []);
+      const shownPage = page ?? initialPage;
+      return (
+        <section aria-label="Open PDF" data-mounts={mounts.current}>
+          <p>{`${title}, initial page ${shownPage}`}</p>
+          <button type="button" onClick={() => onPageChange(2)}>
+            Go to page 2
+          </button>
+        </section>
+      );
+    },
   };
 });
 
@@ -245,4 +252,38 @@ it("names notice buttons by title and date only", async () => {
   const button = await screen.findByRole("button", { name: /Exam schedule/ });
 
   expect(button).toHaveAccessibleName("Exam schedule1 Dec 2026 · 3 pages");
+});
+
+it("jumps between search results in the same notice without remounting PdfViewer", async () => {
+  const user = userEvent.setup();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url) => {
+      if (url === "/api/pdf/documents/") return Response.json({ results: notices });
+      if (url === "/api/pdf/documents/1/")
+        return Response.json({ ...notices[0], replacedBy: null, replaces: [] });
+      if (url === "/api/pdf/search/?q=schedule") {
+        return Response.json({
+          results: [
+            { document: notices[0], page: 1, snippet: "First match on page 1" },
+            { document: notices[0], page: 3, snippet: "Second match on page 3" },
+          ],
+        });
+      }
+      return new Response(null, { status: 404 });
+    }),
+  );
+
+  render(<App />);
+  await user.type(await screen.findByLabelText("Search inside notices"), "schedule");
+  await user.click(screen.getByRole("button", { name: "Search" }));
+
+  await user.click(await screen.findByRole("button", { name: /Exam schedule.*Page 1/i }));
+  expect(screen.getByText("Exam schedule, initial page 1")).toBeVisible();
+  const viewerSection = screen.getByLabelText("Open PDF");
+
+  await user.click(screen.getByRole("button", { name: /Exam schedule.*Page 3/i }));
+  expect(screen.getByText("Exam schedule, initial page 3")).toBeVisible();
+  expect(screen.getByLabelText("Open PDF")).toBe(viewerSection);
+  expect(window.location.hash).toBe("#notice=1&page=3");
 });

@@ -92,6 +92,7 @@ function Viewer({
   document: externalDocument,
   title,
   fileName,
+  page: controlledPage,
   initialPage = 1,
   focusPage = null,
   highlights = [],
@@ -127,9 +128,13 @@ function Viewer({
   const [scroll, setScroll] = useState({ scrollTop: 0, scrollLeft: 0 });
   const [page, setPage] = useState(1);
   const [gesturePreview, setGesturePreview] = useState(null);
+  const startPage = wholePage(controlledPage !== undefined ? controlledPage : initialPage);
   const pageRef = useRef(1);
-  const firstPage = useRef(wholePage(initialPage));
-  const alignInitialPage = useRef(wholePage(initialPage) > 1);
+  const firstPage = useRef(startPage);
+  const alignInitialPage = useRef(startPage > 1);
+  const lastControlledPage = useRef(
+    controlledPage === undefined ? null : wholePage(controlledPage),
+  );
   // Set by Fit page: the page to bring to the top once the new layout is drawn.
   const fitAlignPage = useRef(null);
   const committed = useRef(null);
@@ -605,6 +610,26 @@ function Viewer({
     };
     setScroll(readScroll(el));
   }, [layout, view, changePage]);
+
+  useLayoutEffect(() => {
+    if (controlledPage === undefined) {
+      lastControlledPage.current = null;
+      return;
+    }
+    const next = wholePage(controlledPage);
+    if (lastControlledPage.current === next) return;
+    lastControlledPage.current = next;
+    firstPage.current = next;
+    if (!layout.length) {
+      alignInitialPage.current = next > 1;
+      return;
+    }
+    const clamped = Math.min(Math.max(next, 1), layout.length);
+    if (pageRef.current !== clamped) {
+      scrollToPage(clamped);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [controlledPage, layout.length]);
 
   const lastFocusPageRef = useRef(null);
   useLayoutEffect(() => {

@@ -1025,6 +1025,58 @@ describe("PdfViewer", () => {
     expect(onRender.mock.calls.length - rendersBefore).toBeLessThan(10);
   });
 
+  describe("controlled page prop and initialPage compatibility", () => {
+    it("scrolls to the new page when the page prop changes without reloading the PDF", async () => {
+      const onPageChange = vi.fn();
+      const { rerender } = render(
+        <PdfViewer url="/notice.pdf" page={1} onPageChange={onPageChange} />,
+      );
+      await findPage("Page 1 of 3");
+      expect(loadDocument).toHaveBeenCalledTimes(1);
+
+      rerender(<PdfViewer url="/notice.pdf" page={3} onPageChange={onPageChange} />);
+      await findPage("Page 3 of 3");
+      expect(loadDocument).toHaveBeenCalledTimes(1);
+      expect(onPageChange).toHaveBeenLastCalledWith(3);
+
+      rerender(<PdfViewer url="/notice.pdf" page={2} onPageChange={onPageChange} />);
+      await findPage("Page 2 of 3");
+      expect(loadDocument).toHaveBeenCalledTimes(1);
+      expect(onPageChange).toHaveBeenLastCalledWith(2);
+    });
+
+    it("lets the reader scroll freely without fighting the page prop and reports via onPageChange", async () => {
+      const onPageChange = vi.fn();
+      const { rerender } = render(
+        <PdfViewer url="/notice.pdf" page={1} onPageChange={onPageChange} />,
+      );
+      await findPage("Page 1 of 3");
+
+      const scroller = document.querySelector(".ptk-scroll");
+      // Each page in fakePdf is 800px tall + 12px gap = 812px. Scroll to page 3.
+      fireEvent.scroll(scroller, { target: { scrollTop: 2 * 812 } });
+      await findPage("Page 3 of 3");
+      expect(onPageChange).toHaveBeenLastCalledWith(3);
+
+      // Even if the parent re-renders with the old page={1} prop, the viewer does not snap back.
+      rerender(<PdfViewer url="/notice.pdf" page={1} onPageChange={onPageChange} />);
+      expectPage("Page 3 of 3");
+
+      // Explicitly changing page to 2 moves there cleanly.
+      rerender(<PdfViewer url="/notice.pdf" page={2} onPageChange={onPageChange} />);
+      await findPage("Page 2 of 3");
+    });
+
+    it("keeps initialPage working as an uncontrolled starting page", async () => {
+      const { rerender } = render(<PdfViewer url="/notice.pdf" initialPage={2} />);
+      await findPage("Page 2 of 3");
+
+      // Changing initialPage after mount does not hijack the current page.
+      rerender(<PdfViewer url="/notice.pdf" initialPage={3} />);
+      expectPage("Page 2 of 3");
+    });
+  });
+
   describe("pinch-to-zoom and Ctrl+wheel zoom", () => {
     function pointerEvent(type, { pointerId, clientX, clientY, pointerType = "touch" }) {
       const event = new MouseEvent(type, {
